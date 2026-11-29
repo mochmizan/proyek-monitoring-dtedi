@@ -60,3 +60,5 @@ skills-lock.json
 *.swp
 .DS_Store
 Thumbs.db
+
+firmware/**/secrets.h

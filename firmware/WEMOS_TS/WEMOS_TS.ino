@@ -60,12 +60,12 @@ const char* NAMA_PASSWORD = WIFI_PASS;
 //========================
 // MQTT Broker Config (Hub)
 //========================
-const char* MQTT_IP     = MQTT_HOST;   // IP Raspberry Pi Hub (from secrets.h)
+const char*     MQTT_IP       = MQTT_HOST;       // IP Raspberry Pi Hub (from secrets.h)
 #ifdef MQTT_PORT
 #undef MQTT_PORT
 #endif
-const int   MQTT_PORT   = MQTT_TLS_PORT;   // 8883 (TLS)
-const char* DATA_TOPIC  = "hs109rs/ts/data";
+const uint16_t  MQTT_PORT     = MQTT_TLS_PORT;   // 8883 (TLS)
+const char*     DATA_TOPIC    = "hs109rs/ts/data";
 
 //========================
 // Device Identification
@@ -246,17 +246,21 @@ void connectMQTT()
     if (millis() - lastMqttAttempt < mqttRetryDelay) return;
     lastMqttAttempt = millis();
 
+    Serial.printf("[BENCH] Free Heap before connect: %u bytes\n", ESP.getFreeHeap());
     Serial.print(F("[MQTT] connecting... "));
 
-    if (mqtt.connect(mqttClientId.c_str(), MQTT_USER, MQTT_PASS))
+    unsigned long t0 = millis();
+    bool ok = mqtt.connect(mqttClientId.c_str(), MQTT_USER, MQTT_PASS);
+    unsigned long handshakeDuration = millis() - t0;
+
+    if (ok)
     {
-        Serial.println(F("connected"));
+        Serial.printf("connected in %lu ms! | Free Heap: %u bytes\n", handshakeDuration, ESP.getFreeHeap());
         mqttRetryDelay = 3000; // Reset backoff
     }
     else
     {
-        Serial.print(F("failed rc="));
-        Serial.println(mqtt.state());
+        Serial.printf("failed rc=%d (elapsed: %lu ms) | Free Heap: %u bytes\n", mqtt.state(), handshakeDuration, ESP.getFreeHeap());
         mqttRetryDelay = min(mqttRetryDelay * 2, MQTT_RETRY_DELAY_MAX);
     }
 }
@@ -464,9 +468,14 @@ void loop()
             Serial.print(F("[PUB] "));
             Serial.println(payload);
 
-            if (mqtt.publish(DATA_TOPIC, payload))
+            unsigned long p0 = micros();
+            bool pubOk = mqtt.publish(DATA_TOPIC, payload);
+            unsigned long pubDuration = micros() - p0;
+
+            if (pubOk)
             {
-                Serial.println(F("Publish Success"));
+                Serial.printf("[BENCH] Publish Success! Duration: %lu us (%lu ms) | Free Heap: %u bytes\n", 
+                              pubDuration, pubDuration / 1000, ESP.getFreeHeap());
                 lastPublish = now;
                 hasPublishedOnce = true;
                 lastPublishedTemp = temperature;
@@ -475,7 +484,7 @@ void loop()
             }
             else
             {
-                Serial.println(F("Publish Failed"));
+                Serial.printf("[PUB] Publish Failed! (Duration: %lu us)\n", pubDuration);
             }
         }
         else
